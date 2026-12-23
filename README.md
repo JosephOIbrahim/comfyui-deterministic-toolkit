@@ -1,438 +1,125 @@
-# ComfyUI Deterministic Toolkit
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/wordmark-dark.svg">
+    <img src="assets/readme/wordmark.svg" alt="comfyui-deterministic-toolkit" width="480">
+  </picture>
+</p>
 
-**Batch-invariant deterministic inference for any diffusion model.**
+# Make ComfyUI renders easier to repeat.
 
-[![Version](https://img.shields.io/badge/version-4.1.0-blue.svg)](https://github.com/JosephOIbrahim/comfyui-deterministic-toolkit)
-[![License](https://img.shields.io/badge/license-Apache%202.0-green.svg)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.10+-blue.svg)](https://python.org)
-[![ComfyUI](https://img.shields.io/badge/ComfyUI-compatible-orange.svg)](https://github.com/comfyanonymous/ComfyUI)
+These nodes switch PyTorch to its repeatable settings, and give each result a checksum so you can prove two runs match.
 
----
+<br>
 
-## The Problem
+<a href="#01-install"><img src="assets/readme/install-the-nodes.svg" alt="Install the nodes" height="64"></a>
 
-**Setting `temperature=0` does not guarantee deterministic outputs.**
+<sub>v4.1.0 · Beta · Needs ComfyUI, Python 3.10 or newer and PyTorch 2.1 or newer.</sub>
 
-When you run the same workflow twice with the same seed, you expect identical results. But GPU parallel operations vary their reduction order based on batch size and system load, causing subtle numerical differences that compound through the network.
+<br>
 
-This is why your "reproducible" workflows produce slightly different outputs each run.
+| Go to | When you want to |
+|:---|:---|
+| **[01 Install](#01-install)** | Add the nodes to ComfyUI |
+| **[02 Use it](#02-use-it)** | Repeat a render and check it |
+| **[03 Limits](#03-limits)** | Know what it can and can't promise |
+| **[04 When you get stuck](#04-when-you-get-stuck)** | Fix something that isn't working |
+| **[05 Reference](#05-reference)** | Look up nodes, research and the license |
 
-## The Solution
+<img src="assets/readme/section-1.svg" alt="Section 1 of 5" width="100%" height="80">
 
-This toolkit implements **batch-invariant operators** based on the [ThinkingMachines research](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/):
+## 01 Install
 
-- **RMSNorm**: Fixed reduction strategy, not dependent on batch size
-- **MatMul**: No Split-K parallelization variance
-- **Attention**: Fixed split-SIZE (not split-count) for consistent computation order
+**1. Copy the nodes into ComfyUI**
 
-**Same seed = identical output. Guaranteed.**
-
----
-
-## Quick Start
-
-### Installation
-
-**ComfyUI Manager** (Recommended)
-```
-Search "Deterministic Toolkit" in ComfyUI Manager
-```
-
-**Manual**
 ```bash
 cd ComfyUI/custom_nodes
 git clone https://github.com/JosephOIbrahim/comfyui-deterministic-toolkit.git
 ```
 
-### Basic Usage
+**2. Restart ComfyUI**
 
-Add the **Universal Determinism** node to any workflow:
+Look for **Deterministic** in the node menu. ComfyUI already has the libraries it needs.
 
-```
-Load Checkpoint (any model)
-        |
-        v
-Universal Determinism (strict, seed=12345)
-        |
-        v
-[Your existing workflow]
-        |
-        v
-Save Image
-```
+<img src="assets/readme/section-2.svg" alt="Section 2 of 5" width="100%" height="80">
 
-Run twice. Compare outputs. They're identical.
+## 02 Use it
 
----
+**1. Swap your KSampler** for **Deterministic Sampler (v4)**. It adds one input, `determinism_level`. **Don't use it for inpainting,** because it ignores the mask.
 
-## Nodes
+**2. Connect `checksum`** to a node that shows text, then run it and note the value.
 
-### Universal (Works with Any Model)
+**3. Run it again** with the same seed. **If the checksums match, the sampled results are identical.** The check happens before the VAE, so use the same VAE too.
 
-| Node | Purpose |
-|------|---------|
-| **Universal Determinism** | Apply batch-invariant determinism to any model |
-| **Deterministic Sampler** | Full deterministic sampling with checksum verification |
-| **Deterministic Mode Switch** | Toggle between speed/balanced/strict modes |
-| **Hybrid Architecture Profiler** | Analyze model architecture |
+<br>
 
-### Nemotron-Specific (Requires Dependencies)
-
-| Node | Purpose |
-|------|---------|
-| **Nemotron Deterministic Optimizer** | Full Nemotron 3 hybrid architecture determinism |
-| **Cascade Mode Control** | Control /think vs /no_think reasoning budget |
-| **Mamba-2 Deterministic** | Mamba-2 state-space layer determinism |
-
----
-
-## Determinism Levels
-
-| Level | Batch Invariance | Performance | Use Case |
-|-------|------------------|-------------|----------|
-| `speed` | None | Full | Fast iteration, don't need reproducibility |
-| `balanced` | Partial | ~15-30% slower | Development, some reproducibility |
-| `strict` | Full | ~60-100% slower | Production, guaranteed reproducibility |
-
-### What Each Level Does
-
-**Speed Mode**
-- cuDNN benchmark enabled
-- Standard batched operations
-- No determinism guarantees
-
-**Balanced Mode**
-- cuDNN deterministic enabled
-- Some fixed reduction strategies
-- Most runs will match
-
-**Strict Mode**
-- cuDNN benchmark disabled
-- Deterministic algorithms enforced
-- Batch size forced to 1
-- FP32 intermediate precision
-- **Every run matches**
-
----
-
-## Node Reference
-
-### Universal Determinism
-
-The main node. Works with SD 1.5, SD 2.x, SDXL, Flux, LTX Video, and any other diffusion model.
-
-**Inputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `model` | MODEL | Any ComfyUI model |
-| `determinism_level` | COMBO | `speed` / `balanced` / `strict` |
-| `seed` | INT | Master seed for all RNG operations |
-
-**Outputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `model` | MODEL | Model with determinism configured |
-| `status` | STRING | Configuration report |
-
----
-
-### Deterministic Sampler
-
-Full deterministic sampling with verification. Processes each batch item independently for guaranteed reproducibility.
-
-**Inputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `model` | MODEL | Model to sample |
-| `positive` | CONDITIONING | Positive prompt |
-| `negative` | CONDITIONING | Negative prompt |
-| `latent_image` | LATENT | Input latent |
-| `seed` | INT | Sampling seed |
-| `steps` | INT | Number of steps |
-| `cfg` | FLOAT | CFG scale |
-| `sampler_name` | COMBO | Sampler algorithm |
-| `scheduler` | COMBO | Noise schedule |
-| `denoise` | FLOAT | Denoise strength |
-| `determinism_level` | COMBO | `strict` / `paranoid` |
-
-**Outputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `samples` | LATENT | Deterministic output |
-| `checksum` | STRING | SHA-256 hash for verification |
-| `report` | STRING | Detailed execution report |
-
----
-
-### Deterministic Mode Switch
-
-Quick toggle between performance modes without full node replacement.
-
-**Inputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `mode` | COMBO | `speed` / `balanced` / `strict` / `paranoid` |
-| `seed` | INT | Master seed |
-
-**Outputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `status` | STRING | Mode configuration report |
-
----
-
-### Hybrid Architecture Profiler
-
-Analyze any model's architecture. Useful for understanding layer composition before applying determinism.
-
-**Inputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `model` | MODEL | Model to analyze |
-
-**Outputs**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `architecture_summary` | STRING | Layer type breakdown |
-| `detailed_report` | STRING | Full JSON analysis |
-
----
-
-## Workflow Examples
-
-### Reproducible Image Generation
-
-```
-Load Checkpoint
-        |
-        v
-CLIP Text Encode ----+
-        |            |
-        v            v
-Universal Determinism (strict, seed=42)
-        |
-        v
-Empty Latent Image
-        |
-        v
-Deterministic Sampler (seed=42)
-        |
-        v
-VAE Decode
-        |
-        v
-Save Image
+```mermaid
+flowchart TD
+    accTitle: How a repeatable render works
+    accDescr: You set a seed. The sampler sets PyTorch to repeatable settings, samples one image at a time, and returns a checksum. You compare two runs.
+    A["You set<br/>a seed"] --> B["Repeatable<br/>settings on"]
+    B --> C["One image<br/>at a time"]
+    C --> D["Checksum<br/>made"]
+    D --> E["You compare<br/>two runs"]
+    classDef default fill:#CFCFCF,stroke:#0A0A0A,stroke-width:1.5px,color:#0A0A0A
+    classDef software fill:#FF7759,stroke:#0A0A0A,stroke-width:2.5px,color:#0A0A0A
+    class B,C,D software
+    linkStyle default stroke:#808080,stroke-width:2px
 ```
 
-### Fast Iteration (No Determinism)
+<sub>Orange is the toolkit. Gray is you.</sub>
 
-```
-Load Checkpoint
-        |
-        v
-Deterministic Mode Switch (speed)
-        |
-        v
-[Standard KSampler workflow]
-```
+<br>
 
-### Model Architecture Analysis
+| Node | Use it to |
+|:---|:---|
+| **Deterministic Sampler** | Sample one image at a time and get a checksum |
+| **Universal Determinism** | Turn on the settings, but keep your own sampler |
+| **Deterministic Mode Switch** | Turn on the settings without wiring in a model |
+| **Hybrid Architecture Profiler** | See what kinds of layers a model has |
 
-```
-Load Checkpoint
-        |
-        v
-Hybrid Architecture Profiler
-        |
-        v
-Show Text (view architecture breakdown)
-```
+<img src="assets/readme/section-3.svg" alt="Section 3 of 5" width="100%" height="80">
 
----
+## 03 Limits
 
-## Technical Details
+| Limit | What it means for you |
+|:---|:---|
+| **Some GPU operations can still vary** | PyTorch warns about them and carries on. Trust the checksum |
+| **All levels use the same settings** | In v4.1.0, `speed`, `balanced` and `strict` set PyTorch the same way |
+| **The settings stay on** | They affect all of ComfyUI until you restart it |
+| **Your model isn't rebuilt** | The custom operators in this repo aren't swapped into image models |
+| **Nemotron support is partial** | Only Mamba-2 layers are replaced. The other parts are placeholders |
 
-### How Batch Invariance Works
+<br>
 
-Standard GPU kernels adapt their parallelization strategy based on workload:
+**Expect slower renders.** Repeatable settings and one image at a time both cost speed.
 
-```
-Batch size 1:  A + B + C + D          = result1
-Batch size 4:  (A + B) + (C + D)      = result2  (different!)
-```
+<img src="assets/readme/section-4.svg" alt="Section 4 of 5" width="100%" height="80">
 
-Floating-point addition is **not associative**. Different groupings produce different results.
+## 04 When you get stuck
 
-Batch-invariant operators force consistent computation order:
+| What you see | Try this first |
+|:---|:---|
+| **Checksums don't match** | Use the same seed, settings and GPU, then check the console for PyTorch warnings |
+| **Renders got slower** | Restart ComfyUI to clear the settings |
+| **No nodes in the menu** | Look for `Deterministic Toolkit` in the ComfyUI console |
 
-```
-Batch size 1:  A + B + C + D          = result
-Batch size 4:  A + B + C + D (per item) = same result
-```
+**[Report a problem](https://github.com/JosephOIbrahim/comfyui-deterministic-toolkit/issues)**
 
-### PyTorch Settings Applied (Strict Mode)
+<img src="assets/readme/section-5.svg" alt="Section 5 of 5" width="100%" height="80">
 
-```python
-torch.backends.cudnn.deterministic = True
-torch.backends.cudnn.benchmark = False
-torch.use_deterministic_algorithms(True, warn_only=True)
-torch.set_float32_matmul_precision('highest')
-```
+## 05 Reference
 
-### Batch-Invariant Operators
+| Page | What it holds |
+|:---|:---|
+| **[Full guide](docs/guide.md)** | Every node input, example workflows and the Python API |
+| **[The research behind it](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/)** | Why the same seed can give different results, by Thinking Machines |
 
-| Operator | Standard | Deterministic Toolkit |
-|----------|----------|----------------------|
-| RMSNorm | Batched reduction | Per-sample, FP32 |
-| MatMul | Split-K parallel | No Split-K, FP32 |
-| Attention | Variable split-count | Fixed split-SIZE |
+<br>
 
----
+### License
 
-## Requirements
+**[Apache 2.0](LICENSE).**
 
-| Requirement | Minimum | Recommended |
-|-------------|---------|-------------|
-| Python | 3.10 | 3.11+ |
-| PyTorch | 2.1.0 | 2.2.0+ |
-| CUDA Compute | 8.0 | 8.9+ (Ada) |
-| VRAM | 8 GB | 24 GB |
+### Credits
 
-### Dependencies
-
-**Required**
-```
-torch>=2.1.0
-numpy>=1.24.0
-```
-
-**Optional** (for Nemotron-specific features)
-```
-triton>=2.1.0
-einops>=0.7.0
-mamba-ssm>=1.2.0
-```
-
----
-
-## Performance
-
-### Overhead by Mode
-
-| Mode | Overhead | Determinism |
-|------|----------|-------------|
-| speed | 0% | None |
-| balanced | 15-30% | Partial |
-| strict | 60-100% | Full |
-
-### Benchmark (RTX 4090, SDXL 1024x1024)
-
-| Mode | Time | Deterministic |
-|------|------|---------------|
-| speed | 2.1s | No |
-| balanced | 2.6s | Usually |
-| strict | 3.8s | Always |
-
----
-
-## Troubleshooting
-
-### Outputs still vary between runs
-
-1. Ensure `determinism_level="strict"`
-2. Use the Deterministic Sampler instead of standard KSampler
-3. Verify same seed across all runs
-4. Check that no other nodes modify RNG state
-
-### Performance too slow
-
-1. Use `balanced` mode during development
-2. Switch to `strict` only for final production runs
-3. Use `speed` mode when reproducibility doesn't matter
-
-### Import errors on startup
-
-The toolkit gracefully handles missing dependencies. Core nodes (Universal Determinism, Deterministic Sampler, Mode Switch, Profiler) always load. Nemotron-specific nodes require additional packages.
-
-### CUDA errors
-
-1. Update PyTorch to 2.1.0+
-2. Try `torch.use_deterministic_algorithms(True, warn_only=True)` in your environment
-3. Some operations don't have deterministic implementations on all hardware
-
----
-
-## API Reference
-
-### Python Import
-
-```python
-from comfyui_deterministic_toolkit.jetblock_core_v4 import (
-    JetBlockV4Config,
-    DeterminismLevel,
-    get_config,
-    set_config,
-    BatchInvariantRMSNorm,
-    compute_tensor_checksum,
-    validate_determinism,
-)
-
-# Configure globally
-config = JetBlockV4Config(
-    determinism_level=DeterminismLevel.STRICT,
-    master_seed=42,
-    force_batch_size_one=True,
-)
-set_config(config)
-config.setup_deterministic_environment()
-
-# Validate a function's determinism
-is_det, report = validate_determinism(
-    my_function,
-    {"input": my_tensor},
-    num_runs=10,
-)
-print(report)
-# "DETERMINISTIC: 10/10 identical (checksum: a1b2c3d4...)"
-```
-
----
-
-## Research Background
-
-Based on [Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/) (ThinkingMachines, 2025):
-
-> "Everyone thinks temperature=0 gives you determinism. It doesn't. Batch-size variance in GPU operations is the real culprit."
-
-Key findings:
-- 1000 identical requests produced **80 unique completions** without batch invariance
-- With batch-invariant kernels, all 1000 completions matched perfectly
-- Performance cost: 1.6-2x slowdown (acceptable for production reproducibility)
-
----
-
-## License
-
-Apache License 2.0 - See [LICENSE](LICENSE)
-
----
-
-## Credits
-
-**Author:** Joseph Ibrahim
-
-**Research Integration:**
-- [ThinkingMachines](https://thinkingmachines.ai/) - Batch invariance research
-- NVIDIA - Nemotron 3 hybrid architecture
-
----
-
-*Determinism is not a feature. It's a requirement.*
+Made by Joseph Ibrahim. It draws on Thinking Machines' work on batch invariance and NVIDIA's Nemotron 3 design.
