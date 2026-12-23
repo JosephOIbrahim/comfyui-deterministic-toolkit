@@ -14,7 +14,7 @@ The complete reference. The README is the short version.
 ---
 
 > [!NOTE]
-> **What v4.1.0 does today.** The three levels apply the same PyTorch settings, with `warn_only=True`, so an operation with no repeatable version still runs. The batch-invariant operators below are in the repo, but they are not swapped into image models. Read "strict" and "full" below as goals, and use the sampler's checksum to confirm a match. The timings come from the original README and have no recorded test behind them.
+> **What v4.1.0 does today.** The three levels apply the same PyTorch settings, with `warn_only=True`, so an operation with no repeatable version still runs. The batch-invariant operators below are in the repo, but they are not swapped into image models. Read "strict" and "full" below as goals, and use the sampler's checksum to confirm that the sampled latents match. The timings come from the original README and have no recorded test behind them.
 
 ## The Problem
 

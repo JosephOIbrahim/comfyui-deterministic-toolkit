@@ -44,11 +44,11 @@ Look for **Deterministic** in the node menu. ComfyUI already has the libraries i
 
 ## 02 Use it
 
-**1. Swap your KSampler** for **Deterministic Sampler (v4)**. It takes the same inputs.
+**1. Swap your KSampler** for **Deterministic Sampler (v4)**. It adds one input, `determinism_level`. **Don't use it for inpainting,** because it ignores the mask.
 
-**2. Run it** and note the `checksum` it returns.
+**2. Connect `checksum`** to a node that shows text, then run it and note the value.
 
-**3. Run it again** with the same seed. **If the checksums match, the results are identical.**
+**3. Run it again** with the same seed. **If the checksums match, the sampled results are identical.** The check happens before the VAE, so use the same VAE too.
 
 <br>
 
